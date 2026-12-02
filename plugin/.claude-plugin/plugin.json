@@ -1,0 +1,8 @@
+{
+  "name": "plurity",
+  "version": "0.2.0",
+  "description": "Host sites and campaign landing pages, add pages, and connect your own domain from Claude Code.",
+  "author": { "name": "Plurity" },
+  "homepage": "https://plurity.ai",
+  "repository": "https://github.com/plurity-ai/plurity-mcp"
+}

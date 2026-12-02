@@ -21,6 +21,15 @@ Add it to your MCP client, for example Claude Desktop (`~/Library/Application Su
 }
 ```
 
+## Claude Code plugin
+
+The plugin adds skills on top of the tools: `/plurity:login`, `/plurity:publish-site`, `/plurity:add-page` and `/plurity:connect-domain`. It starts the MCP server for you.
+
+```
+/plugin marketplace add plurity-ai/plurity-mcp
+/plugin install plurity@plurity
+```
+
 ## Logging in
 
 No key to copy. Ask your assistant to log in to Plurity (the `login` tool):
@@ -97,6 +106,15 @@ uv run pytest
 uv run plurity-mcp-setup   # log in
 uv run plurity-mcp         # run locally
 ```
+
+### Trying the plugin against a local Plurity stack
+
+```bash
+scripts/dev-plugin.sh              # writes plugin-dev/ (gitignored): this checkout's server, localhost URLs, its own login
+claude --plugin-dir plugin-dev     # then /reload-plugins after edits
+```
+
+Override the targets with `ACCOUNTS_URL`, `TOLL_URL` and `CONFIG_DIR`.
 
 ## License
 
