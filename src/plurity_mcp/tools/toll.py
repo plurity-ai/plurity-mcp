@@ -42,10 +42,13 @@ def register_toll_tools(mcp: "FastMCP", config: "PlurityMCPConfig") -> None:
 
     @mcp.tool()
     def list_toll_sites() -> str:
-        """List all Toll sites (pages) owned by your organisation.
+        """List the Plurity sites of your organisation.
 
-        Each site represents a domain where the Toll tracking snippet is
-        installed and where llms.txt is served.
+        A site is a website Plurity can host: its pages are published with
+        ``publish_site`` / ``set_site_files`` and served on a plurity.ai
+        address and on custom domains. Plurity also tracks AI-agent visits and
+        serves the site's llms.txt. (A site whose pages live on the customer's
+        own server can use the tracking snippet instead.)
 
         Returns:
             JSON with a ``sites`` array. Each item has ``id``, ``name``,
@@ -56,12 +59,14 @@ def register_toll_tools(mcp: "FastMCP", config: "PlurityMCPConfig") -> None:
 
     @mcp.tool()
     def create_toll_site(name: str, domain: str) -> str:
-        """Create a new Toll site.
+        """Create a new site. To have Plurity host its pages, follow with ``publish_site``.
 
         Args:
             name: Human-readable site name (e.g. "Acme Corp").
-            domain: The domain to track, without protocol or trailing slash
-                    (e.g. "acme.com" or "docs.acme.com").
+            domain: The domain the site is meant for, without protocol or
+                    trailing slash (e.g. "acme.com"). It need not be connected
+                    yet: the site is served on a plurity.ai address right
+                    away, and ``add_site_domain`` connects the real domain.
 
         Returns:
             JSON with the created site (``id``, ``name``, ``domain``, ...).
