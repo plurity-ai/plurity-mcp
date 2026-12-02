@@ -6,6 +6,7 @@ import json
 from typing import TYPE_CHECKING, Optional
 
 from ..client import TollClient, PlurityAPIError
+from ..config import NotLoggedInError
 from ..redact import redact_events_response, redact_site_response
 
 if TYPE_CHECKING:
@@ -30,7 +31,7 @@ def register_toll_tools(mcp: "FastMCP", config: "PlurityMCPConfig") -> None:
         try:
             with _client() as c:
                 return _ok(fn(c))
-        except PlurityAPIError as exc:
+        except (PlurityAPIError, NotLoggedInError) as exc:
             return _err(str(exc))
         except Exception as exc:
             return _err(f"Unexpected error: {exc}")
@@ -159,7 +160,7 @@ def register_toll_tools(mcp: "FastMCP", config: "PlurityMCPConfig") -> None:
         try:
             with _client() as c:
                 site = c.get_site(site_id=site_id)
-        except PlurityAPIError as exc:
+        except (PlurityAPIError, NotLoggedInError) as exc:
             return _err(str(exc))
         except Exception as exc:
             return _err(f"Unexpected error: {exc}")
