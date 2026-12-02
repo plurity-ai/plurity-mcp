@@ -1,4 +1,4 @@
-"""Synchronous HTTP clients for each Plurity service.
+"""Synchronous HTTP client for the Plurity API.
 
 All clients share the same auth header (Bearer plt_*) and error model
 (:class:`PlurityAPIError`). Service-specific methods live on each subclass.
@@ -6,7 +6,6 @@ All clients share the same auth header (Bearer plt_*) and error model
 
 from __future__ import annotations
 
-import time
 from typing import Any, Optional
 
 import httpx
@@ -50,7 +49,12 @@ class _BaseClient:
             status_code=response.status_code,
         )
 
-    def _get(self, path: str, **params: Any) -> dict[str, Any]:
+    @staticmethod
+    def _json(response: httpx.Response) -> dict[str, Any]:
+        """The JSON body, or {} for an empty one (204 No Content)."""
+        return response.json() if response.content else {}
+
+    def _get(self, path: str, /, **params: Any) -> dict[str, Any]:
         response = self._client.get(
             path, params={k: v for k, v in params.items() if v is not None}
         )
@@ -60,19 +64,19 @@ class _BaseClient:
     def _post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
         response = self._client.post(path, json=body)
         self._raise_for_status(response)
-        return response.json()
+        return self._json(response)
 
     def _patch(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
         response = self._client.patch(path, json=body)
         self._raise_for_status(response)
-        return response.json()
+        return self._json(response)
 
-    def _delete(self, path: str, **params: Any) -> dict[str, Any]:
+    def _delete(self, path: str, /, **params: Any) -> dict[str, Any]:
         response = self._client.delete(
             path, params={k: v for k, v in params.items() if v is not None}
         )
         self._raise_for_status(response)
-        return response.json()
+        return self._json(response)
 
     def close(self) -> None:
         self._client.close()
@@ -82,44 +86,6 @@ class _BaseClient:
 
     def __exit__(self, *_: object) -> None:
         self.close()
-
-
-# ---------------------------------------------------------------------------
-# Audit client
-# ---------------------------------------------------------------------------
-
-
-class AuditClient(_BaseClient):
-    """Client for the Plurity GEO Audit API."""
-
-    def submit_scan(self, url: str, webhook_url: str = "") -> dict[str, Any]:
-        body: dict[str, Any] = {"url": url}
-        if webhook_url:
-            body["webhook_url"] = webhook_url
-        return self._post("/api/v1/scans", body)
-
-    def get_scan(self, scan_id: str) -> dict[str, Any]:
-        return self._get(f"/api/v1/scans/{scan_id}")
-
-    def get_scan_by_url(self, url: str) -> dict[str, Any]:
-        return self._get("/api/v1/scans", url=url)
-
-    def wait_for_scan(
-        self,
-        scan_id: str,
-        timeout_seconds: int = 300,
-        poll_interval: float = 5.0,
-    ) -> dict[str, Any]:
-        _TERMINAL = {"complete", "failed"}
-        deadline = time.monotonic() + timeout_seconds
-        last: dict[str, Any] = {}
-        while time.monotonic() < deadline:
-            last = self.get_scan(scan_id)
-            if last.get("status") in _TERMINAL:
-                return last
-            remaining = deadline - time.monotonic()
-            time.sleep(min(poll_interval, max(remaining, 0)))
-        return last
 
 
 # ---------------------------------------------------------------------------
@@ -295,76 +261,43 @@ class TollClient(_BaseClient):
             offset=offset,
         )
 
+    # Hosted pages: files, publishing, domains
+    def list_files(self, site_id: str) -> dict[str, Any]:
+        return self._get(f"/api/v1/sites/{site_id}/files")
 
-# ---------------------------------------------------------------------------
-# Intelligence client
-# ---------------------------------------------------------------------------
+    def get_file(self, site_id: str, path: str) -> dict[str, Any]:
+        return self._get(f"/api/v1/sites/{site_id}/files", path=path)
 
-
-class IntelligenceClient(_BaseClient):
-    """Client for the Plurity Intelligence API (question + topic monitoring)."""
-
-    # Sources
-    def list_sources(
+    def patch_files(
         self,
-        type: Optional[str] = None,
-        q: Optional[str] = None,
+        site_id: str,
+        set: Optional[dict[str, Any]] = None,
+        delete: Optional[list[str]] = None,
+        base_version: Optional[str] = None,
     ) -> dict[str, Any]:
-        return self._get("/api/v1/sources", type=type, q=q)
+        body: dict[str, Any] = {"source": "mcp"}
+        if set:
+            body["set"] = set
+        if delete:
+            body["delete"] = delete
+        if base_version:
+            body["baseVersion"] = base_version
+        return self._patch(f"/api/v1/sites/{site_id}/files", body)
 
-    def list_subscriptions(self) -> dict[str, Any]:
-        return self._get("/api/v1/subscriptions")
+    def publish(self, site_id: str, files: dict[str, Any]) -> dict[str, Any]:
+        return self._post(f"/api/v1/sites/{site_id}/publish", {"files": files, "source": "mcp"})
 
-    def subscribe_source(
-        self,
-        source_id: str,
-        start_date: Optional[str] = None,
-    ) -> dict[str, Any]:
-        body: dict[str, Any] = {}
-        if start_date is not None:
-            body["start_date"] = start_date
-        return self._post(f"/api/v1/sources/{source_id}/subscribe", body)
+    def list_domains(self, site_id: str) -> dict[str, Any]:
+        return self._get(f"/api/v1/sites/{site_id}/domains")
 
-    def unsubscribe_source(self, source_id: str) -> dict[str, Any]:
-        return self._delete(f"/api/v1/sources/{source_id}/subscribe")
+    def add_domain(self, site_id: str, hostname: str) -> dict[str, Any]:
+        return self._post(f"/api/v1/sites/{site_id}/domains", {"hostname": hostname})
 
-    def request_source(self, url: str) -> dict[str, Any]:
-        return self._post("/api/v1/sources/request", {"url": url})
+    def check_domain(self, site_id: str, domain_id: str) -> dict[str, Any]:
+        return self._post(f"/api/v1/sites/{site_id}/domains/{domain_id}/check", {})
 
-    # Source content (documents)
-    def list_source_content(
-        self,
-        source_id: Optional[str] = None,
-        date_from: Optional[str] = None,
-        date_to: Optional[str] = None,
-        content_type: Optional[str] = None,
-    ) -> dict[str, Any]:
-        return self._get(
-            "/api/v1/source-content",
-            source_id=source_id,
-            date_from=date_from,
-            date_to=date_to,
-            content_type=content_type,
-        )
+    def remove_domain(self, site_id: str, domain_id: str) -> dict[str, Any]:
+        return self._delete(f"/api/v1/sites/{site_id}/domains/{domain_id}")
 
-    # Q&A feed
-    def list_qa_pairs(
-        self,
-        source_id: Optional[str] = None,
-        date_from: Optional[str] = None,
-        date_to: Optional[str] = None,
-        status: Optional[str] = None,
-    ) -> dict[str, Any]:
-        return self._get(
-            "/api/v1/feed",
-            source_id=source_id,
-            date_from=date_from,
-            date_to=date_to,
-            status=status,
-        )
-
-    def approve_qa_pair(self, qa_pair_id: str) -> dict[str, Any]:
-        return self._post(f"/api/v1/feed/{qa_pair_id}/approve", {})
-
-    def skip_qa_pair(self, qa_pair_id: str) -> dict[str, Any]:
-        return self._post(f"/api/v1/feed/{qa_pair_id}/skip", {})
+    def set_main_domain(self, site_id: str, domain_id: str) -> dict[str, Any]:
+        return self._patch(f"/api/v1/sites/{site_id}/domains/{domain_id}", {"canonical": True})

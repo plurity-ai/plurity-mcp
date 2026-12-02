@@ -1,0 +1,12 @@
+{
+  "name": "plurity",
+  "description": "Plurity plugins for Claude Code",
+  "owner": { "name": "Plurity" },
+  "plugins": [
+    {
+      "name": "plurity",
+      "source": "./plugin",
+      "description": "Host sites and campaign landing pages, add pages, and connect your own domain from Claude Code."
+    }
+  ]
+}

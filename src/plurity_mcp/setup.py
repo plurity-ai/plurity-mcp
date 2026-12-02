@@ -1,4 +1,4 @@
-"""Interactive CLI for first-time setup of plurity-mcp.
+"""Log in from a terminal, without an MCP client.
 
 Run with:
     plurity-mcp-setup
@@ -7,112 +7,54 @@ Run with:
 from __future__ import annotations
 
 import sys
+import webbrowser
 
-from .config import (
-    _CONFIG_PATH,
-    _DEFAULT_ACCOUNTS_URL,
-    _DEFAULT_AUDIT_URL,
-    _DEFAULT_INTELLIGENCE_URL,
-    _DEFAULT_TOLL_URL,
-    _validate_key,
-    save_config,
-)
-
+from .auth import LoginError, poll_login, start_login
+from .config import accounts_url, save_credentials
 
 _CLAUDE_DESKTOP_EXAMPLE = """\
 {
   "mcpServers": {
     "plurity": {
       "command": "uvx",
-      "args": ["plurity-mcp"],
-      "env": {
-        "PLURITY_API_KEY": "plt_your_key_here"
-      }
-    }
-  }
-}"""
-
-_CLAUDE_DESKTOP_DISABLE_EXAMPLE = """\
-{
-  "mcpServers": {
-    "plurity": {
-      "command": "uvx",
-      "args": ["plurity-mcp"],
-      "env": {
-        "PLURITY_API_KEY": "plt_your_key_here",
-        "PLURITY_TOLL_ENABLED": "false"
-      }
+      "args": ["plurity-mcp"]
     }
   }
 }"""
 
 
 def main() -> None:
-    """Interactive setup wizard."""
-    print("\nPlurity MCP — setup\n" + "-" * 35)
-    print(
-        "\nThis server provides a single MCP interface to all Plurity services "
-        "(Audit, Toll, Intelligence) using one API key.\n"
-    )
-    print(
-        "Step 1  Go to https://account.plurity.ai/settings/api-keys "
-        "and create an API key.\n"
-        "        Make sure to grant it access to the services you want to use.\n"
-    )
-
+    print("\nPlurity MCP: log in\n" + "-" * 35)
     try:
-        raw = input("Step 2  Paste your API key (plt_...): ").strip()
-    except (KeyboardInterrupt, EOFError):
-        print("\nSetup cancelled.")
+        pending = start_login(accounts_url())
+    except LoginError as exc:
+        print(f"Error: {exc}")
         sys.exit(1)
 
-    if not raw:
-        print("No key entered. Setup cancelled.")
-        sys.exit(1)
-
-    if not raw.startswith("plt_"):
-        print("Warning: key does not start with 'plt_'. Saving anyway.")
-
-    # Validate before saving
-    print("\nValidating key...", end="", flush=True)
+    print(f"\nOpen this link, sign in, choose the organization and click Approve:\n\n  {pending.verification_uri_complete}\n")
+    print(f"The code on the page must be:  {pending.user_code}")
+    print("Only approve a request you started yourself.\n")
     try:
-        org_id, key_id, scopes = _validate_key(raw, _DEFAULT_ACCOUNTS_URL)
-        print(f" OK  (org: {org_id}, scopes: {', '.join(scopes) or 'none'})")
-    except RuntimeError as exc:
+        webbrowser.open(pending.verification_uri_complete)
+    except Exception:
+        pass
+
+    print("Waiting for approval (Ctrl+C to cancel)...", flush=True)
+    try:
+        creds = None
+        while creds is None:
+            creds = poll_login(pending, accounts_url(), wait_s=30.0)
+    except LoginError as exc:
         print(f"\nError: {exc}")
-        try:
-            proceed = input("Save anyway? [y/N] ").strip().lower()
-        except (KeyboardInterrupt, EOFError):
-            proceed = "n"
-        if proceed != "y":
-            print("Setup cancelled.")
-            sys.exit(1)
+        sys.exit(1)
+    except KeyboardInterrupt:
+        print("\nCancelled.")
+        sys.exit(1)
 
-    save_config(
-        api_key=raw,
-        accounts_url=_DEFAULT_ACCOUNTS_URL,
-        audit_base_url=_DEFAULT_AUDIT_URL,
-        toll_base_url=_DEFAULT_TOLL_URL,
-        intelligence_base_url=_DEFAULT_INTELLIGENCE_URL,
-    )
-
-    print(f"\nSaved to {_CONFIG_PATH}")
-    print("\nStep 3  Add the server to your MCP client.\n")
-    print(
-        "Claude Desktop — add to "
-        "~/Library/Application Support/Claude/claude_desktop_config.json:\n"
-    )
+    path = save_credentials(creds)
+    print(f"\nLogged in to {creds.org_name}. Saved to {path}")
+    print("\nAdd the server to your MCP client, for example Claude Desktop")
+    print("(~/Library/Application Support/Claude/claude_desktop_config.json):\n")
     for line in _CLAUDE_DESKTOP_EXAMPLE.splitlines():
         print(f"  {line}")
-
-    print("\nTo disable a specific service, set the corresponding env var:")
-    for line in _CLAUDE_DESKTOP_DISABLE_EXAMPLE.splitlines():
-        print(f"  {line}")
-
-    print(
-        "\nAvailable disable flags:\n"
-        "  PLURITY_AUDIT_ENABLED=false\n"
-        "  PLURITY_TOLL_ENABLED=false\n"
-        "  PLURITY_INTELLIGENCE_ENABLED=false\n"
-    )
-    print("Done!")
+    print("\nDone!")

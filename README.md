@@ -1,6 +1,6 @@
 # plurity-mcp
 
-Unified [MCP](https://modelcontextprotocol.io) server for all Plurity services — **Audit**, **Toll**, and **Intelligence** — using a single API key.
+[MCP](https://modelcontextprotocol.io) server for [Plurity](https://plurity.ai): host sites and landing pages, add and change pages, connect your own domain, and manage the Q&A that Plurity publishes for AI agents.
 
 ## Installation
 
@@ -8,128 +8,93 @@ Unified [MCP](https://modelcontextprotocol.io) server for all Plurity services �
 uvx plurity-mcp
 ```
 
-Or install permanently:
-
-```bash
-uv tool install plurity-mcp
-```
-
-## Quick start
-
-**1. Get an API key**
-
-Log in to [account.plurity.ai](https://account.plurity.ai) → Settings → API Keys → Create key.
-Grant the scopes for each service you want to use (`audit`, `toll`, `intelligence`).
-
-**2. Run the setup wizard**
-
-```bash
-plurity-mcp-setup
-```
-
-The wizard validates your key and saves it to `~/.config/plurity/config.toml`.
-
-**3. Add to your MCP client**
-
-Claude Desktop (`~/Library/Application Support/Claude/claude_desktop_config.json`):
+Add it to your MCP client, for example Claude Desktop (`~/Library/Application Support/Claude/claude_desktop_config.json`):
 
 ```json
 {
   "mcpServers": {
     "plurity": {
       "command": "uvx",
-      "args": ["plurity-mcp"],
-      "env": {
-        "PLURITY_API_KEY": "plt_your_key_here"
-      }
+      "args": ["plurity-mcp"]
     }
   }
 }
 ```
 
-## Configuration
+## Claude Code plugin
 
-### Environment variables
+The plugin adds skills on top of the tools: `/plurity:login`, `/plurity:publish-site`, `/plurity:add-page` and `/plurity:connect-domain`. It starts the MCP server for you.
 
-| Variable | Default | Description |
-|---|---|---|
-| `PLURITY_API_KEY` | — | Your `plt_*` API key (**required**) |
-| `PLURITY_ACCOUNTS_URL` | `https://account.plurity.ai` | Override accounts API URL |
-| `PLURITY_AUDIT_URL` | `https://audit.plurity.ai` | Override Audit API URL |
-| `PLURITY_TOLL_URL` | `https://toll.plurity.ai` | Override Toll API URL |
-| `PLURITY_INTELLIGENCE_URL` | `https://intelligence.plurity.ai` | Override Intelligence API URL |
-| `PLURITY_AUDIT_ENABLED` | `true` | Set to `false` to disable Audit tools |
-| `PLURITY_TOLL_ENABLED` | `true` | Set to `false` to disable Toll tools |
-| `PLURITY_INTELLIGENCE_ENABLED` | `true` | Set to `false` to disable Intelligence tools |
-
-### Config file (`~/.config/plurity/config.toml`)
-
-```toml
-[mcp]
-api_key = "plt_..."
-accounts_url = "https://account.plurity.ai"
-audit_base_url = "https://audit.plurity.ai"
-toll_base_url = "https://toll.plurity.ai"
-intelligence_base_url = "https://intelligence.plurity.ai"
-audit_enabled = true
-toll_enabled = true
-intelligence_enabled = true
+```
+/plugin marketplace add plurity-ai/plurity-mcp
+/plugin install plurity@plurity
 ```
 
-Environment variables take precedence over the config file.
+## Logging in
 
-### Service activation
+No key to copy. Ask your assistant to log in to Plurity (the `login` tool):
 
-On startup the server:
+1. It shows a link and a code.
+2. Open the link, sign in, choose the organization and click **Approve**. Only approve a request you started yourself.
+3. Ask the assistant to continue. The key is stored in `~/.config/plurity/credentials.json` (readable only by you).
 
-1. Validates your API key against plurity-accounts
-2. Reads the key's scopes (e.g. `["audit", "toll"]`)
-3. Registers only the tools for services the key is scoped for
-4. Applies your `*_ENABLED` overrides — you can disable services the key has access to, but you cannot enable services the key lacks a scope for
+The key belongs to the organization you picked and can be revoked any time on the API keys page at [account.plurity.ai](https://account.plurity.ai). `logout` forgets it on this machine.
 
-If the key is invalid the server exits immediately with a clear error message visible in your MCP client.
+You can also log in from a terminal with `plurity-mcp-setup`, or skip the login by setting `PLURITY_API_KEY` to a `plt_` key (it takes precedence over the stored login).
 
 ## Tools
 
-### Audit (GEO readiness)
+### Account
 
 | Tool | Description |
 |---|---|
-| `submit_audit_scan` | Queue a URL for AI-readiness analysis |
-| `get_audit_scan` | Get scan status and results by ID |
-| `get_audit_scan_by_url` | Look up the latest scan for a URL |
-| `run_audit` | Submit and wait until complete (blocking) |
+| `login` | Browser login (returns a link and code, call again after approving) |
+| `whoami` | Which organization the stored key belongs to, and whether it is still valid |
+| `logout` | Forget the stored login on this machine |
 
-### Toll (agent traffic + llms.txt)
-
-| Tool | Description |
-|---|---|
-| `list_toll_sites` | List your sites/pages |
-| `create_toll_site` | Create a new site |
-| `get_toll_site` | Get site details (the site key is only ever returned by `get_toll_installation_instructions`) |
-| `update_toll_site` | Update name, domain, cache TTL, llms.txt mode |
-| `get_toll_installation_instructions` | Get integration code snippets for HTML/Next.js/React/GTM |
-| `list_toll_qa_pairs` | List Q&A pairs in a site's llms.txt |
-| `create_toll_qa_pair` | Add a Q&A entry to llms.txt |
-| `update_toll_qa_pair` | Edit a Q&A entry (or publish/unpublish it) |
-| `delete_toll_qa_pair` | Remove a Q&A entry |
-| `get_toll_traffic` | Agent traffic chart data (today/week/month/year) |
-| `list_toll_events` | Row-level events with UTM/host filters (visitor-identifying fields are redacted) |
-| `get_toll_llms_txt` | Fetch the currently served llms.txt body |
-
-### Intelligence (question & topic monitoring)
+### Hosted sites: pages, files, publishing
 
 | Tool | Description |
 |---|---|
-| `list_intelligence_sources` | Browse the global source catalogue |
-| `list_subscribed_intelligence_sources` | List sources your org follows |
-| `subscribe_intelligence_source` | Subscribe to a source |
-| `unsubscribe_intelligence_source` | Unsubscribe from a source |
-| `request_intelligence_source` | Add a new source by URL (auto-subscribes) |
-| `list_intelligence_source_content` | List raw scraped documents |
-| `list_intelligence_qa_pairs` | Browse the Q&A feed with filters |
-| `approve_intelligence_qa_pair` | Move a Q&A pair into your knowledge base |
-| `skip_intelligence_qa_pair` | Dismiss a Q&A pair from the feed |
+| `list_site_files` | Files of the live version, with its `version` |
+| `get_site_file` | Read one file |
+| `set_site_files` | Add, replace or delete pages and other files; everything else is kept. Pass `base_version` so a concurrent publish is never undone |
+| `publish_site` | Replace the whole site with exactly these files |
+
+### Domains
+
+| Tool | Description |
+|---|---|
+| `list_site_domains` | The default address and custom domains, with setup steps for any that are not connected yet |
+| `add_site_domain` | Connect a domain; returns the DNS records to add and how |
+| `check_site_domain` | Re-check DNS and certificate until the domain is `active` |
+| `set_main_site_domain` | Serve the site under this domain; the others redirect to it |
+| `remove_site_domain` | Disconnect a domain |
+
+### Sites and Q&A (agent traffic and llms.txt)
+
+| Tool | Description |
+|---|---|
+| `list_toll_sites` / `create_toll_site` / `get_toll_site` / `update_toll_site` | Your sites |
+| `get_toll_installation_instructions` | Integration snippets for HTML/Next.js/React/GTM |
+| `list_toll_qa_pairs` / `create_toll_qa_pair` / `update_toll_qa_pair` / `delete_toll_qa_pair` | Q&A entries that become pages and llms.txt |
+| `get_toll_traffic` / `list_toll_events` | Agent traffic (visitor-identifying fields are redacted) |
+| `get_toll_llms_txt` | The currently served llms.txt |
+
+## Configuration
+
+| Variable | Default | Description |
+|---|---|---|
+| `PLURITY_API_KEY` | | A `plt_` key; replaces the browser login |
+| `PLURITY_ACCOUNTS_URL` | `https://account.plurity.ai` | Accounts API (login) |
+| `PLURITY_TOLL_URL` | `https://toll.plurity.ai` | Sites API |
+| `PLURITY_CONFIG_DIR` | `~/.config/plurity` | Where the login is stored |
+
+An older `~/.config/plurity/config.toml` with `[mcp] api_key = "plt_..."` still works.
+
+## Upgrading from 0.1
+
+The Audit and Intelligence tools are gone (those services were retired), and the `PLURITY_AUDIT_*`, `PLURITY_INTELLIGENCE_*` and `*_ENABLED` settings no longer exist. The server no longer checks the key at startup and exits; it starts without a key and asks for a login when a tool needs one.
 
 ## Development
 
@@ -137,9 +102,19 @@ If the key is invalid the server exits immediately with a clear error message vi
 git clone https://github.com/plurity-oss/plurity-mcp
 cd plurity-mcp
 uv sync
-uv run plurity-mcp-setup    # set up key
-uv run plurity-mcp          # run locally
+uv run pytest
+uv run plurity-mcp-setup   # log in
+uv run plurity-mcp         # run locally
 ```
+
+### Trying the plugin against a local Plurity stack
+
+```bash
+scripts/dev-plugin.sh              # writes plugin-dev/ (gitignored): this checkout's server, localhost URLs, its own login
+claude --plugin-dir plugin-dev     # then /reload-plugins after edits
+```
+
+Override the targets with `ACCOUNTS_URL`, `TOLL_URL` and `CONFIG_DIR`.
 
 ## License
 
